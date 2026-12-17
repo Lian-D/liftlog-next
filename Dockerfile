@@ -51,6 +51,8 @@ COPY --from=build --chown=nextjs:nodejs /app/public ./public
 COPY --from=deps --chown=nextjs:nodejs /app/node_modules/better-sqlite3 ./node_modules/better-sqlite3
 # Password reset for when nobody can sign in: docker compose exec web node scripts/reset-password.mjs
 COPY --from=build --chown=nextjs:nodejs /app/scripts/reset-password.mjs ./scripts/reset-password.mjs
+# API tokens for other services: docker compose exec web node scripts/api-token.mjs
+COPY --from=build --chown=nextjs:nodejs /app/scripts/api-token.mjs ./scripts/api-token.mjs
 USER nextjs
 VOLUME ["/data"]
 EXPOSE 3000

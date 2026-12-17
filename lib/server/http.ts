@@ -2,6 +2,7 @@ import "server-only";
 import { NextResponse, type NextRequest } from "next/server";
 import { AuthError, SESSION_COOKIE, cookieOptions, startAuthSession, userForToken } from "./auth";
 import { BadRequest } from "./validate";
+import { userForApiToken, type Scope } from "./tokens";
 import type { Me } from "@/lib/types";
 
 export const json = (data: unknown, status = 200) =>
@@ -66,6 +67,20 @@ export function withUser(req: NextRequest, fn: (me: Me) => Promise<Response> | R
 }
 
 export const withAdmin = (req: NextRequest, fn: (me: Me) => Promise<Response> | Response) => withUser(req, fn, { admin: true });
+
+/**
+ * For the few routes other services call (GET /api/summary): an API token with exactly this
+ * scope, as `Authorization: Bearer <token>`. A cookie isn't accepted here, and withUser never
+ * accepts a token, so a token reaches nothing else.
+ */
+export function withToken(req: NextRequest, scope: Scope, fn: (me: Me) => Promise<Response> | Response) {
+  return handle(async () => {
+    const m = /^Bearer\s+(\S+)$/i.exec(req.headers.get("authorization") ?? "");
+    const me = userForApiToken(m?.[1], scope);
+    if (!me) return json({ error: "A valid API token is needed." }, 401);
+    return fn(me);
+  });
+}
 
 /** Respond with the user and a fresh session cookie. */
 export function signedIn(req: NextRequest, me: Me, status = 200) {

@@ -170,6 +170,19 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX activities_user ON activities(user_id, started_at);
   `,
+  // 7: API tokens for other services (scripts/api-token.mjs). Only the SHA-256 is kept.
+  `
+  CREATE TABLE api_tokens (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    scope TEXT NOT NULL CHECK (scope IN ('read', 'write')),
+    token_hash TEXT NOT NULL UNIQUE,
+    created_at INTEGER NOT NULL,
+    last_used_at INTEGER
+  );
+  CREATE INDEX api_tokens_user ON api_tokens(user_id);
+  `,
 ];
 
 function migrate(db: Database.Database) {
