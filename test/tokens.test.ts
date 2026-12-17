@@ -57,10 +57,11 @@ test("no token, a wrong token, a write token or a cookie can't read the summary"
 });
 
 test("a token can't use any cookie route: no reads, no writes", async () => {
-  assert.equal((await bootstrap.GET(req("/api/bootstrap", readToken))).status, 401);
+  assert.equal((await bootstrap.GET(req("/api/bootstrap", readToken))).status, 403);
+  assert.equal((await bootstrap.GET(req("/api/bootstrap", writeToken))).status, 403);
   const post = req("/api/sessions", readToken, { method: "POST", body: JSON.stringify({ name: "x" }), headers: { "content-type": "application/json" } });
-  assert.equal((await sessions.POST(post)).status, 401);
-  assert.equal((await sessions.POST(req("/api/sessions", writeToken, { method: "POST", body: "{}", headers: { "content-type": "application/json" } }))).status, 401);
+  assert.equal((await sessions.POST(post)).status, 401, "a read token can't write");
+  assert.equal((await sessions.POST(req("/api/sessions", writeToken, { method: "POST", body: "{}", headers: { "content-type": "application/json" } }))).status, 400, "a write token can't start a live workout");
 });
 
 test("tokens are stored hashed, can be listed and revoked", async () => {

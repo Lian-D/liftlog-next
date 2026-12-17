@@ -183,6 +183,14 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX api_tokens_user ON api_tokens(user_id);
   `,
+  // 8: client_ref, a caller's own id for an activity or workout (Sordin through lduan-platform),
+  // unique per account, so a retried log is saved once.
+  `
+  ALTER TABLE activities ADD COLUMN client_ref TEXT;
+  ALTER TABLE sessions ADD COLUMN client_ref TEXT;
+  CREATE UNIQUE INDEX activities_client_ref ON activities(user_id, client_ref) WHERE client_ref IS NOT NULL;
+  CREATE UNIQUE INDEX sessions_client_ref ON sessions(user_id, client_ref) WHERE client_ref IS NOT NULL;
+  `,
 ];
 
 function migrate(db: Database.Database) {

@@ -7,8 +7,9 @@ import type { Me } from "@/lib/types";
  * API tokens for scripts and other services (lduan-platform). Each token belongs to one
  * account and has one scope; only its SHA-256 is stored, so a token is shown once, when it's made.
  *  - read: GET /api/summary only.
- *  - write: reserved for logging from Sordin (lduan-platform phase 6); no route takes it yet.
- * Cookie routes never accept a token, and a token never reaches another account's data.
+ *  - write: logging from Sordin through lduan-platform (phase 6): POST /api/activities,
+ *    PUT /api/bodyweight/<date> and POST /api/sessions with `at` only (withWriter in http.ts).
+ * Every other route answers 403 to a token, and a token never reaches another account's data.
  */
 export type Scope = "read" | "write";
 export type TokenInfo = { id: string; name: string; scope: Scope; createdAt: number; lastUsedAt: number | null };
