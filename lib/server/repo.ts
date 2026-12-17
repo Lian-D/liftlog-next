@@ -253,6 +253,48 @@ export function repeatSession(uid: string, past: Session, when?: { at: number; m
   return getSession(uid, id)!;
 }
 
+/**
+ * A finished workout logged afterwards in one call (an API token's only way to add one): it
+ * starts at `at`, ends `min` minutes later and holds only the given sets, all done. A workout in
+ * progress is left alone. With a client_ref seen before, the earlier one and duplicate: true.
+ */
+export function logPastSession(
+  uid: string,
+  w: { name: string; at: number; min: number; notes: string; exercises: SessionExercise[] },
+  clientRef: string | null
+): { session: Session; duplicate: boolean } {
+  if (clientRef) {
+    const seen = byClientRef("sessions", uid, clientRef);
+    if (seen) return { session: getSession(uid, seen)!, duplicate: true };
+  }
+  const id = randomUUID();
+  const exercises = w.exercises.map((e) => ({ ...e, sets: e.sets.map((s) => ({ ...s, done: true })) }));
+  try {
+    db().transaction(() => {
+      db().prepare("INSERT INTO sessions (id, user_id, routine_id, name, date, started_at, finished_at, notes, past_min, client_ref) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)")
+        .run(id, uid, w.name, pacificDate(w.at), w.at, w.at + w.min * 60_000, w.notes, w.min, clientRef);
+      writeSets(id, exercises);
+    })();
+  } catch (e) {
+    const seen = clientRef && byClientRef("sessions", uid, clientRef);
+    if (seen) return { session: getSession(uid, seen)!, duplicate: true };
+    throw e;
+  }
+  return { session: getSession(uid, id)!, duplicate: false };
+}
+
+/** An exercise by id, or by its exact name or alias (any case), among the built-ins and this user's own. Never a near match. */
+export function findExercise(uid: string, nameOrId: string): string | null {
+  const key = nameOrId.trim().toLowerCase();
+  if (key in EXERCISE_BY_ID) return key;
+  const custom = db().prepare("SELECT id, name FROM custom_exercises WHERE user_id = ?").all(uid) as { id: string; name: string }[];
+  const hits = new Set<string>();
+  for (const c of custom) if (c.id === nameOrId.trim() || c.name.trim().toLowerCase() === key) hits.add(c.id);
+  for (const e of Object.values(EXERCISE_BY_ID))
+    if (e.name.toLowerCase() === key || (e.aliases ?? []).some((a) => a.toLowerCase() === key)) hits.add(e.id);
+  return hits.size === 1 ? [...hits][0] : null;
+}
+
 export function saveSession(
   uid: string,
   id: string,
@@ -433,6 +475,29 @@ export function getActivity(uid: string, id: string): Activity | null {
 }
 
 export type ActivityInput = Omit<Activity, "id" | "date" | "createdAt">;
+
+const byClientRef = (table: "activities" | "sessions", uid: string, ref: string) =>
+  (db().prepare(`SELECT id FROM ${table} WHERE user_id = ? AND client_ref = ?`).get(uid, ref) as { id: string } | undefined)?.id;
+
+/** A new activity with the caller's client_ref; if that ref was saved before, the earlier one and duplicate: true. */
+export function logActivity(uid: string, a: ActivityInput, clientRef: string | null): { activity: Activity; duplicate: boolean } {
+  if (clientRef) {
+    const seen = byClientRef("activities", uid, clientRef);
+    if (seen) return { activity: getActivity(uid, seen)!, duplicate: true };
+  }
+  const id = randomUUID();
+  try {
+    db()
+      .prepare("INSERT INTO activities (sport, date, started_at, duration_sec, distance_km, data, notes, id, user_id, created_at, client_ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(a.sport, pacificDate(a.startedAt), a.startedAt, a.durationSec, a.distanceKm, JSON.stringify(a.data), a.notes, id, uid, now(), clientRef);
+  } catch (e) {
+    // Two copies of one retry at once: the unique index keeps one.
+    const seen = clientRef && byClientRef("activities", uid, clientRef);
+    if (seen) return { activity: getActivity(uid, seen)!, duplicate: true };
+    throw e;
+  }
+  return { activity: getActivity(uid, id)!, duplicate: false };
+}
 
 export function saveActivity(uid: string, id: string | null, a: ActivityInput): Activity | null {
   const args = [a.sport, pacificDate(a.startedAt), a.startedAt, a.durationSec, a.distanceKm, JSON.stringify(a.data), a.notes];

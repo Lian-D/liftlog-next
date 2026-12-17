@@ -205,7 +205,7 @@ Or with Docker and hot reload: `docker compose --profile dev up --build dev` (ht
 
 ### API
 
-Everything except `/api/auth/*`, `/api/health` and `/api/summary` needs a signed-in session cookie, and only ever touches that account's data. Writes must be JSON (`Content-Type: application/json`).
+Everything except `/api/auth/*`, `/api/health` and `/api/summary` needs a signed-in session cookie, and only ever touches that account's data. A request with an `Authorization` header (an API token) gets 403 everywhere except the routes listed under API tokens. Writes must be JSON (`Content-Type: application/json`).
 
 | Method and path | Does |
 | --- | --- |
@@ -238,7 +238,13 @@ Everything except `/api/auth/*`, `/api/health` and `/api/summary` needs a signed
 
 #### API tokens
 
-Other services (such as a homelab dashboard) use an API token instead of a cookie. A token belongs to one account and has one scope; only its SHA-256 is stored, so it's shown once. A `read` token reaches `GET /api/summary` and nothing else, and only for its own account; no cookie route accepts a token.
+Other services (such as a homelab dashboard) use an API token instead of a cookie. A token belongs to one account and has one scope; only its SHA-256 is stored, so it's shown once. A `read` token reaches `GET /api/summary` and nothing else, and only for its own account. A `write` token (for Sordin, through lduan-platform) reaches only these, for its own account:
+
+- `POST /api/activities`: log a run, hike, game or round. Answers 201, nothing else read back.
+- `PUT /api/bodyweight/<date>`: one day's bodyweight; answers with that day only.
+- `POST /api/sessions` with `{ at, pastMin, name?, notes?, exercises: [{ exercise, sets: [{ reps, weightKg }] }] }`: a finished workout logged afterwards, in one call. `exercise` is an id or an exact LiftLog name or alias (no near matches); an empty workout is refused, and a workout in progress is left alone.
+
+Activities and workouts take an optional `client_ref` (8–200 of `A-Za-z0-9._:-`), unique per account: sent again, the earlier one comes back with `duplicate: true` (200) and nothing is saved twice. Every other route answers 403 to a token.
 
 ```bash
 docker compose exec web node scripts/api-token.mjs create <username> <name> --scope read   # prints it once

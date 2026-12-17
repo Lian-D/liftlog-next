@@ -52,9 +52,12 @@ export async function handle(fn: () => Promise<Response> | Response): Promise<Re
   }
 }
 
-/** Requires a signed-in user. Extends the cookie when the session was renewed. */
+const bearer = (req: NextRequest) => /^Bearer\s+(\S+)$/i.exec(req.headers.get("authorization") ?? "")?.[1];
+
+/** Requires a signed-in user. Extends the cookie when the session was renewed. An API token is refused (403). */
 export function withUser(req: NextRequest, fn: (me: Me) => Promise<Response> | Response, opts: { admin?: boolean } = {}) {
   return handle(async () => {
+    if (req.headers.has("authorization")) return json({ error: "An API token can't use this route." }, 403);
     assertSameSite(req);
     const token = req.cookies.get(SESSION_COOKIE)?.value;
     const auth = userForToken(token);
@@ -70,15 +73,29 @@ export const withAdmin = (req: NextRequest, fn: (me: Me) => Promise<Response> | 
 
 /**
  * For the few routes other services call (GET /api/summary): an API token with exactly this
- * scope, as `Authorization: Bearer <token>`. A cookie isn't accepted here, and withUser never
- * accepts a token, so a token reaches nothing else.
+ * scope, as `Authorization: Bearer <token>`. A cookie isn't accepted here, and withUser refuses
+ * tokens, so a token reaches nothing else.
  */
 export function withToken(req: NextRequest, scope: Scope, fn: (me: Me) => Promise<Response> | Response) {
   return handle(async () => {
-    const m = /^Bearer\s+(\S+)$/i.exec(req.headers.get("authorization") ?? "");
-    const me = userForApiToken(m?.[1], scope);
+    const me = userForApiToken(bearer(req), scope);
     if (!me) return json({ error: "A valid API token is needed." }, 401);
     return fn(me);
+  });
+}
+
+/**
+ * The three logging routes Sordin reaches through lduan-platform: a signed-in cookie as usual,
+ * or a `write` token (never a read token), for the token's own account. The handler is told
+ * which, so it can allow less with a token.
+ */
+export function withWriter(req: NextRequest, fn: (me: Me, viaToken: boolean) => Promise<Response> | Response) {
+  if (!req.headers.has("authorization")) return withUser(req, (me) => fn(me, false));
+  return handle(async () => {
+    const me = userForApiToken(bearer(req), "write");
+    if (!me) return json({ error: "A valid write token is needed." }, 401);
+    if (!(req.headers.get("content-type") ?? "").includes("application/json")) throw new BadRequest("Send JSON with Content-Type: application/json");
+    return fn(me, true);
   });
 }
 

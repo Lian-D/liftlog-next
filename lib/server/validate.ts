@@ -135,6 +135,10 @@ export const pastTime = (v: unknown, what = "Time"): number => {
   return Math.round(v);
 };
 
+/** A caller's own id for one log (lduan-platform sends its Idempotency-Key), so a retry saves once. */
+export const clientRef = (v: unknown): string | null =>
+  v == null ? null : typeof v === "string" && /^[A-Za-z0-9._:-]{8,200}$/.test(v) ? v : fail("client_ref must be 8 to 200 letters, digits or . _ : -");
+
 export const distanceUnit = (v: unknown) => (v === "km" || v === "mi" ? v : fail("distanceUnit must be km or mi"));
 
 /** One sport activity, checked against that sport's fields in lib/sports.ts. */
