@@ -205,7 +205,7 @@ Or with Docker and hot reload: `docker compose --profile dev up --build dev` (ht
 
 ### API
 
-Everything except `/api/auth/*` and `/api/health` needs a signed-in session cookie, and only ever touches that account's data. Writes must be JSON (`Content-Type: application/json`).
+Everything except `/api/auth/*`, `/api/health` and `/api/summary` needs a signed-in session cookie, and only ever touches that account's data. Writes must be JSON (`Content-Type: application/json`).
 
 | Method and path | Does |
 | --- | --- |
@@ -234,6 +234,20 @@ Everything except `/api/auth/*` and `/api/health` needs a signed-in session cook
 | `POST /api/push/test` | `{ endpoint }`: send that browser a test alert now |
 | `PUT /api/timer` | `{ endpoint, endAt, title, label, hidden, seq }`: the page keeps the server in step with its timer; `seq` makes late updates harmless |
 | `GET /api/health` | Database check, used by the container healthcheck |
+| `GET /api/summary` | This week's numbers for one account (workouts, sports, days since the last workout, new PRs, sets per muscle) as `{ asOf, headline, metrics }`. Needs `Authorization: Bearer <API token with scope read>`, not a cookie |
+
+#### API tokens
+
+Other services (such as a homelab dashboard) use an API token instead of a cookie. A token belongs to one account and has one scope; only its SHA-256 is stored, so it's shown once. A `read` token reaches `GET /api/summary` and nothing else, and only for its own account; no cookie route accepts a token.
+
+```bash
+docker compose exec web node scripts/api-token.mjs create <username> <name> --scope read   # prints it once
+docker compose exec web node scripts/api-token.mjs create <username> <name> --out /data/t   # or writes it to a file (mode 600)
+docker compose exec web node scripts/api-token.mjs list <username>
+docker compose exec web node scripts/api-token.mjs revoke <username> <id>
+```
+
+Tests: `npm test` (Node 24: `docker run --rm -v "$PWD":/app -w /app node:24-alpine sh -c "npm ci && npm test"`).
 
 ### Project layout
 
